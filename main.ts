@@ -1,18 +1,16 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// ASHEN LEDGER — entrypoint (Node 22, standard library only).
+// The game is this directory's game/ folder: a complete roguelike deckbuilder
+// (3 acts, branching map, 36 cards, 14 relics, 21 enemies, boss fights) as
+// plain static files a desktop browser loads offline, no network request.
+// This program hands it in: it preflights the deliverable (below), copies
+// game/ and screenshots/ to /output and writes /output/dossier.json with the
+// vendored make.fun library, then prints a one-line summary of what shipped.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +19,42 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+const GAME_TITLE = 'Ashen Ledger';
+const GAME_TAGLINE = 'a roguelike deckbuilder: climb a burning library-tower, 3 acts, 36 cards, 14 relics';
+
+// Preflight our own deliverable before handing it in: the page must exist and
+// name the game, the engine must really carry the promised content, and the
+// screenshots must be the 3-4 real renders the dossier expects. Failing here
+// with a clear line beats a silent refusal from the grader.
+function preflight(): string[] {
+  const problems: string[] = [];
+  const indexPath = join(here, 'game', 'index.html');
+  if (!existsSync(indexPath)) problems.push('game/index.html is missing');
+  else if (!readFileSync(indexPath, 'utf8').includes(GAME_TITLE)) problems.push('game/index.html does not name the game');
+  const enginePath = join(here, 'game', 'src', 'engine.js');
+  if (!existsSync(enginePath)) problems.push('game/src/engine.js is missing');
+  else {
+    const engine = readFileSync(enginePath, 'utf8');
+    for (const marker of ['export const CARDS', 'export const RELICS', 'export const ENEMIES', 'export function createRun'])
+      if (!engine.includes(marker)) problems.push(`engine.js is missing ${marker}`);
+    const cardCount = (engine.match(/rarity:'(common|uncommon|rare)'/g) ?? []).length;
+    if (cardCount < 30) problems.push(`only ${cardCount} reward cards in engine.js (want 30+)`);
+  }
+  const shots = existsSync(join(here, 'screenshots'))
+    ? readdirSync(join(here, 'screenshots')).filter((n) => /\.(jpe?g|png)$/i.test(n)).sort()
+    : [];
+  if (shots.length < 3 || shots.length > 4) problems.push(`screenshots/ holds ${shots.length} images (want 3-4)`);
+  for (const shot of shots)
+    if (statSync(join(here, 'screenshots', shot)).size > 262144) problems.push(`screenshots/${shot} is over 256 KiB`);
+  return problems;
+}
+
+const problems = preflight();
+if (problems.length > 0) {
+  for (const problem of problems) console.error(`preflight: ${problem}`);
+  process.exit(1);
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -39,10 +73,11 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 try {
-  writeFileSync(
-    join(out, 'dossier.json'),
-    buildDossier(out, caps),
-  );
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  const shotCount = readdirSync(join(out, 'screenshots')).length;
+  console.log(`${GAME_TITLE} — ${GAME_TAGLINE}`);
+  console.log(`dossier.json written (${dossier.length} bytes), ${shotCount} screenshots, game/ copied to ${out}`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
