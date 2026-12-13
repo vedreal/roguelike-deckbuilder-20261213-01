@@ -1,7 +1,9 @@
-// A tiny static server for game/ (Node 22, standard library only), so an entry can be played
-// locally without a build step: `node serve.ts` serves game/ on http://localhost:8080.
-// It sends the MIME types a browser game needs, refuses any path outside game/, and otherwise
-// does nothing clever: this is a development convenience, not a web server for the internet.
+// Ashen Ledger local server: a tiny static server for game/ (Node 22,
+// standard library only) so the deckbuilder can be played without a build
+// step: `node serve.ts [--port N]` serves game/ on http://localhost:8080.
+// Screenshot staging rides along for free: /?shot=combat|map|reward|shop
+// renders a rich mid-run state through the real engine. The server sends the
+// MIME types a browser game needs and refuses any path outside game/.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -68,5 +70,5 @@ createServer((request, response) => {
   });
   createReadStream(file).pipe(response);
 }).listen(port, '127.0.0.1', () => {
-  console.log(`game/ is on http://localhost:${port}`);
+  console.log(`📖 Ashen Ledger is on http://localhost:${port}  (screenshots: /?shot=combat|map|reward)`);
 });
